@@ -38,12 +38,13 @@
     <button id="nappi">Näytä tiedot / Show information</button>
   </form>
   <p id="viesti" role="status"></p>
+  <button id="uudelleen" type="button" hidden>Yritä uudelleen / Try again</button>
   <section id="tulos" hidden>
     <div id="osat"></div>
     <div id="salasanaosa" hidden>
       <p class="otsikko">Salasanasi seuraavalle pisteelle / Your password for the next stage</p>
       <p class="arvo" id="salasana"></p>
-      <p><p>Salasana on henkilökohtainen. Käytä samaa puhelinta ja selainta koko kätkön ajan. / This password is personal. Use the same phone and browser for the whole cache.</p></p>
+      <p>Salasana on henkilökohtainen. Käytä samaa puhelinta ja selainta koko kätkön ajan. / This password is personal. Use the same phone and browser for the whole cache.</p>
     </div>
     <p>Ota kuvakaappaus tai kirjoita kaikki tiedot muistiin. Tarvitset niitä myös bonuskätköllä.<br>
        Take a screenshot or write everything down. You will also need it for the bonus cache.</p>
@@ -55,13 +56,29 @@ const PALVELIN = 'https://script.google.com/macros/s/AKfycbzl52z4N4uUBfcwSn4FI63
 
 const VIRHEET = {
   tagi: 'Linkki on virheellinen. Lue NFC-tagi uudelleen. / Invalid link. Scan the tag again.',
+  lue: 'Lue NFC-tagi paikan päällä. / Please scan the NFC tag on site.',
+  jaettu: 'Tämä linkki on jo avattu toisessa puhelimessa tai selaimessa. Lue NFC-tagi paikan päällä. / This link was already opened on another phone or browser. Please scan the NFC tag on site.',
   vaara: 'Väärä salasana. / Wrong password.',
   kaytetty: 'Tämä salasana on jo käytetty. / This password has already been used.',
   palvelin: 'Palvelin ei vastannut. Yritä uudelleen. / Server error. Try again.',
   yhteys: 'Ei yhteyttä. Yritä uudelleen, salasanasi ei mene hukkaan. / No connection. Try again, your password is not lost.'
 };
 const $ = id => document.getElementById(id);
-const [, piste, avain] = location.hash.match(/^#(\d+)-(.+)$/) || [];
+// Linkki: #piste-avain-lukukerta. Lukukerran lisää NFC-tagi.
+let [, piste, avain, laskuri] = location.hash.match(/^#(\d+)-([^-]+)(?:-([0-9A-F]{6}))?$/i) || [];
+if (!piste && /^#\d+$/.test(location.hash)) {
+  // Lyhyt osoite (#1): avain ja lukukerta löytyvät vain tagin lukeneesta puhelimesta.
+  piste = location.hash.slice(1);
+  try { [avain, laskuri] = JSON.parse(localStorage.getItem('katko-piste-' + piste)) || []; } catch (e) {}
+}
+
+// Poistaa avaimen ja lukukerran osoiteriviltä ja selaimen historiasta.
+function piilotaLinkki() {
+  try {
+    localStorage.setItem('katko-piste-' + piste, JSON.stringify([avain, laskuri]));
+    history.replaceState(null, '', '#' + piste);
+  } catch (e) {} // jos tallennus ei onnistu, linkki jätetään ennalleen
+}
 
 function nayta(teksti, virhe) {
   $('viesti').textContent = teksti;
@@ -78,11 +95,39 @@ function laitetunnus() {
   return muisti;
 }
 
-if (piste) {
-  $('otsikko').textContent = 'Piste ' + piste + ' / Stage ' + piste;
-  $('lomake').hidden = false;
+async function kysy(lisa) {
+  try {
+    // Ei omia otsakkeita: näin selain ei tee CORS-esikyselyä, jota Apps Script ei tue.
+    const r = await fetch(PALVELIN, {
+      method: 'POST',
+      body: JSON.stringify({ piste, avain, laskuri: (laskuri || '').toUpperCase(), laite: laitetunnus(), ...lisa })
+    });
+    return await r.json();
+  } catch (err) {
+    return { ok: false, virhe: 'yhteys' };
+  }
+}
+
+// Sitoo lukukerran tähän puhelimeen heti sivun auetessa.
+async function tarkistaTagi() {
+  $('uudelleen').hidden = true;
+  nayta('Tarkistetaan tagia… / Checking the tag…');
+  const v = await kysy({ vainLuenta: true });
+  if (!v.ok) {
+    $('uudelleen').hidden = v.virhe !== 'yhteys' && v.virhe !== 'palvelin';
+    return nayta(VIRHEET[v.virhe] || VIRHEET.palvelin, true);
+  }
+  piilotaLinkki();
+  nayta('');
   $('kentta').hidden = piste === '1';
   $('syote').required = piste !== '1';
+  $('lomake').hidden = false;
+}
+$('uudelleen').addEventListener('click', tarkistaTagi);
+
+if (piste) {
+  $('otsikko').textContent = 'Piste ' + piste + ' / Stage ' + piste;
+  if (laskuri) tarkistaTagi(); else nayta(VIRHEET.lue, true);
 } else {
   nayta(VIRHEET.tagi, true);
 }
@@ -92,17 +137,7 @@ $('lomake').addEventListener('submit', async e => {
   e.preventDefault();
   $('nappi').disabled = true;
   nayta('Haetaan… / Loading…');
-  let v;
-  try {
-    // Ei omia otsakkeita: näin selain ei tee CORS-esikyselyä, jota Apps Script ei tue.
-    const r = await fetch(PALVELIN, {
-      method: 'POST',
-      body: JSON.stringify({ piste, avain, laite: laitetunnus(), salasana: $('syote').value })
-    });
-    v = await r.json();
-  } catch (err) {
-    v = { ok: false, virhe: 'yhteys' };
-  }
+  const v = await kysy({ salasana: $('syote').value });
   $('nappi').disabled = false;
   if (!v.ok) return nayta(VIRHEET[v.virhe] || VIRHEET.palvelin, true);
   nayta('');
