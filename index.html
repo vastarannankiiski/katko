@@ -23,6 +23,7 @@
   #salasana, #todistus { letter-spacing:.12em; }
   #viesti { min-height:1.5em; }
   .virhe { color:var(--virhe); font-weight:600; }
+  footer { margin-top:3rem; padding-top:.5rem; border-top:1px solid var(--reuna); font-size:.85rem; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -55,6 +56,10 @@
     <p>Ota kuvakaappaus tai kirjoita kaikki tiedot muistiin. Tarvitset niitä myös bonuskätköllä.<br>
        Take a screenshot or write everything down. You will also need it for the bonus cache.</p>
   </section>
+  <footer>
+    <p>Sivu tallentaa selaimeesi satunnaisen tunnisteen, jotta salasanasi toimii. Sitä ei käytetä seurantaan. Tunniste vanhenee, kun edellisestä käynnistä on 90 päivää.</p>
+    <p>This page stores a random ID in your browser so that your password works. It is not used for tracking. The ID expires 90 days after your last visit.</p>
+  </footer>
 </main>
 <script>
 // Liitä tähän Apps Scriptin verkkosovelluksen osoite (päättyy /exec):
@@ -70,6 +75,15 @@ const VIRHEET = {
   yhteys: 'Ei yhteyttä. Yritä uudelleen, salasanasi ei mene hukkaan. / No connection. Try again, your password is not lost.'
 };
 const $ = id => document.getElementById(id);
+// Poistaa selaimeen tallennetut tiedot, jos edellisestä käynnistä on yli 90 päivää.
+const SAILYTYS_PAIVIA = 90;
+try {
+  const kaytetty = Number(localStorage.getItem('katko-kaytetty'));
+  if (kaytetty && Date.now() - kaytetty > SAILYTYS_PAIVIA * 24 * 60 * 60 * 1000) {
+    Object.keys(localStorage).filter(k => k.startsWith('katko-')).forEach(k => localStorage.removeItem(k));
+  }
+} catch (e) {}
+
 // Linkki: #piste-avain-lukukerta. Lukukerran lisää NFC-tagi.
 let [, piste, avain, laskuri] = location.hash.match(/^#(\d+)-([^-]+)(?:-([0-9A-F]{6}))?$/i) || [];
 if (!piste && /^#\d+$/.test(location.hash)) {
@@ -97,7 +111,10 @@ function laitetunnus() {
   if (!muisti) {
     muisti = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
   }
-  try { localStorage.setItem('katko-laite', muisti); } catch (e) {}
+  try {
+    localStorage.setItem('katko-laite', muisti);
+    localStorage.setItem('katko-kaytetty', Date.now());
+  } catch (e) {}
   return muisti;
 }
 
