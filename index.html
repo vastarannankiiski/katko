@@ -21,6 +21,9 @@
   button:disabled { opacity:.6; }
   :focus-visible { outline:3px solid var(--vihrea); outline-offset:3px; }
   .arvo { font-size:1.55rem; font-weight:700; margin:0; overflow-wrap:anywhere; white-space:pre-line; user-select:all; }
+  .rivi { display:flex; flex-wrap:wrap; align-items:center; gap:.5rem 1rem; }
+  #syote { flex:1 1 11rem; width:auto; min-width:0; }
+  #kopioi, #liita { width:auto; min-height:3rem; margin:0; padding:0 1rem; font-size:1rem; }
   .virhe { color:var(--virhe); font-weight:600; }
   [hidden] { display:none !important; }
 </style>
@@ -33,7 +36,10 @@
       When you press the button, you get your own password. You then have 24 hours to open stage 2 and the final stage. If the time runs out, you can get a new starting password at stage 1 at any time by scanning the tag again.</p>
     <div id="kentta" hidden>
       <label for="syote">Salasana edelliseltä pisteeltä / Password from the previous stage</label>
-      <input id="syote" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="12" aria-describedby="ohje">
+      <div class="rivi">
+        <input id="syote" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="12" aria-describedby="ohje">
+        <button id="liita" type="button" hidden>Liitä / Paste</button>
+      </div>
       <small id="ohje">8 merkkiä, isot ja pienet kirjaimet erotellaan / 8 characters, case-sensitive</small>
     </div>
     <button id="nappi">Näytä tiedot / Show information</button>
@@ -43,7 +49,10 @@
     <div id="osat"></div>
     <div id="salasanaosa" hidden>
       <p class="otsikko">Salasanasi seuraavalle pisteelle / Your password for the next stage</p>
-      <p class="arvo" id="salasana"></p>
+      <div class="rivi">
+        <p class="arvo" id="salasana"></p>
+        <button id="kopioi" type="button">Kopioi / Copy</button>
+      </div>
       <p class="otsikko">Voimassa / Valid until</p>
       <p class="arvo" id="voimassa"></p>
     </div>
@@ -88,6 +97,35 @@ if (!piste) {
   }
 }
 addEventListener('hashchange', () => location.reload());
+
+// Leikepöytä luetaan vain, kun käyttäjä painaa nappia. Muu kuin salasana hylätään.
+$('liita').hidden = !(navigator.clipboard && navigator.clipboard.readText);
+$('liita').addEventListener('click', async () => {
+  try {
+    const teksti = (await navigator.clipboard.readText()).trim();
+    if (!/^[A-Za-z2-9]{8}$/.test(teksti)) {
+      return nayta('Viimeksi kopioitu teksti ei ole salasana. / The last copied text is not a password.', true);
+    }
+    $('syote').value = teksti;
+    nayta('');
+  } catch (e) {
+    $('syote').focus();
+    nayta('Selain esti liittämisen. Paina kenttää pitkään ja valitse Liitä. / Your browser blocked pasting. Press and hold the field and choose Paste.', true);
+  }
+});
+
+$('kopioi').addEventListener('click', async () => {
+  let teksti = 'Kopioitu / Copied';
+  try {
+    await navigator.clipboard.writeText($('salasana').textContent);
+  } catch (e) {
+    // Selain esti kopioinnin: valitaan salasana, jotta sen voi kopioida itse.
+    getSelection().selectAllChildren($('salasana'));
+    teksti = 'Valittu, kopioi itse / Selected, copy it manually';
+  }
+  $('kopioi').textContent = teksti;
+  setTimeout(() => { $('kopioi').textContent = 'Kopioi / Copy'; }, 2500);
+});
 
 $('lomake').addEventListener('submit', async e => {
   e.preventDefault();
