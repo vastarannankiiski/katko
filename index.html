@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
 <title>Geokätkö</title>
 <style>
   :root { color-scheme: light dark; --tausta:#f3f5ef; --teksti:#1d2a1f; --vihrea:#2c6240; --napinteksti:#fff; --reuna:#8b998d; --virhe:#a32a1c; }
@@ -14,16 +15,13 @@
   h1 { font-size:1.7rem; margin:0 0 1rem; }
   label, .otsikko { display:block; margin:1.5rem 0 .4rem; font-weight:600; }
   input, button { width:100%; min-height:3.4rem; font:inherit; border-radius:.5rem; }
-  input, #salasana, #todistus { font-family:ui-monospace, Menlo, Consolas, monospace; }
-  input { padding:0 1rem; font-size:1.5rem; letter-spacing:.12em; border:2px solid var(--reuna); background:transparent; color:inherit; }
+  input, #salasana { font-family:ui-monospace, Menlo, Consolas, monospace; letter-spacing:.12em; }
+  input { padding:0 1rem; font-size:1.5rem; border:2px solid var(--reuna); background:transparent; color:inherit; }
   button { margin-top:1rem; border:0; background:var(--vihrea); color:var(--napinteksti); font-weight:700; cursor:pointer; }
   button:disabled { opacity:.6; }
   :focus-visible { outline:3px solid var(--vihrea); outline-offset:3px; }
   .arvo { font-size:1.55rem; font-weight:700; margin:0; overflow-wrap:anywhere; white-space:pre-line; user-select:all; }
-  #salasana, #todistus { letter-spacing:.12em; }
-  #viesti { min-height:1.5em; }
   .virhe { color:var(--virhe); font-weight:600; }
-  footer { margin-top:3rem; padding-top:.5rem; border-top:1px solid var(--reuna); font-size:.85rem; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -31,6 +29,8 @@
 <main>
   <h1 id="otsikko">Geokätkö</h1>
   <form id="lomake" hidden>
+    <p id="aloitus" hidden>Kun painat nappia, saat oman salasanan. Sen jälkeen sinulla on 24 tuntia aikaa avata välipiste ja loppupiste.<br>
+      When you press the button, you get your own password. You then have 24 hours to open stage 2 and the final stage.</p>
     <div id="kentta" hidden>
       <label for="syote">Salasana edelliseltä pisteeltä / Password from the previous stage</label>
       <input id="syote" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="12" aria-describedby="ohje">
@@ -39,120 +39,53 @@
     <button id="nappi">Näytä tiedot / Show information</button>
   </form>
   <p id="viesti" role="status"></p>
-  <button id="uudelleen" type="button" hidden>Yritä uudelleen / Try again</button>
   <section id="tulos" hidden>
     <div id="osat"></div>
     <div id="salasanaosa" hidden>
       <p class="otsikko">Salasanasi seuraavalle pisteelle / Your password for the next stage</p>
       <p class="arvo" id="salasana"></p>
-      <p>Salasana on henkilökohtainen. Käytä samaa puhelinta ja selainta koko kätkön ajan. / This password is personal. Use the same phone and browser for the whole cache.</p>
+      <p class="otsikko">Voimassa / Valid until</p>
+      <p class="arvo" id="voimassa"></p>
     </div>
-    <div id="todistusosa" hidden>
-      <p class="otsikko">Henkilökohtainen todistuskoodisi / Your personal proof code</p>
-      <p class="arvo" id="todistus"></p>
-      <p>Koodi todistaa, että tämä puhelin on lukenut kaikki tagit. Älä julkaise sitä löytölokissa. / The code proves that this phone has scanned every tag. Do not publish it in your log.</p>
-    </div>
-    <p id="eitodistusta" hidden>Todistuskoodia ei annettu, koska kaikkia tageja ei ole luettu tällä puhelimella ja selaimella. / No proof code, because not all tags were scanned with this phone and browser.</p>
-    <p>Ota kuvakaappaus tai kirjoita kaikki tiedot muistiin. Tarvitset niitä myös bonuskätköllä.<br>
-       Take a screenshot or write everything down. You will also need it for the bonus cache.</p>
+    <p>Ota kuvakaappaus tai kirjoita kaikki tiedot muistiin. Sivu ei tallenna puhelimeesi mitään.<br>
+       Take a screenshot or write everything down. This page does not store anything on your phone.</p>
   </section>
-  <footer>
-    <p>Sivu tallentaa selaimeesi satunnaisen tunnisteen, jotta salasanasi toimii seuraavalla pisteellä. Sitä ei käytetä seurantaan. Tunniste vanhenee, kun edellisestä käynnistä on 90 päivää.</p>
-    <p>This page stores a random ID in your browser so that your password works at the next stage. It is not used for tracking. The ID expires 90 days after your last visit.</p>
-  </footer>
 </main>
 <script>
-// Liitä tähän Apps Scriptin verkkosovelluksen osoite (päättyy /exec):
+// Apps Scriptin verkkosovelluksen osoite (päättyy /exec):
 const PALVELIN = 'https://script.google.com/macros/s/AKfycbzl52z4N4uUBfcwSn4FI63W_YsrwCN-nMkNMFO9ypu914zwnnIJKfvQYTOlL_42eha_qg/exec';
 
+const NIMET = { 1: 'Aloituspiste / Stage 1', 2: 'Välipiste / Stage 2', 3: 'Loppupiste / Final stage' };
 const VIRHEET = {
   tagi: 'Linkki on virheellinen. Lue NFC-tagi uudelleen. / Invalid link. Scan the tag again.',
   lue: 'Lue NFC-tagi paikan päällä. / Please scan the NFC tag on site.',
-  jaettu: 'Tämä linkki on jo avattu toisessa puhelimessa tai selaimessa. Lue NFC-tagi paikan päällä. / This link was already opened on another phone or browser. Please scan the NFC tag on site.',
   vaara: 'Väärä salasana. / Wrong password.',
-  kaytetty: 'Tämä salasana on jo käytetty. / This password has already been used.',
+  vanhentunut: '24 tuntia on kulunut, eikä salasana ole enää voimassa. Lue aloituspisteen tagi uudelleen, niin saat uuden. / The 24 hours have passed and the password has expired. Scan the stage 1 tag again to get a new one.',
+  kaytetty: 'Tämä salasana on jo käytetty. Lue aloituspisteen tagi uudelleen, niin saat uuden. / This password has already been used. Scan the stage 1 tag again to get a new one.',
   palvelin: 'Palvelin ei vastannut. Yritä uudelleen. / Server error. Try again.',
   yhteys: 'Ei yhteyttä. Yritä uudelleen, salasanasi ei mene hukkaan. / No connection. Try again, your password is not lost.'
 };
 const $ = id => document.getElementById(id);
-// Poistaa selaimeen tallennetut tiedot, jos edellisestä käynnistä on yli 90 päivää.
-const SAILYTYS_PAIVIA = 90;
-try {
-  const kaytetty = Number(localStorage.getItem('katko-kaytetty'));
-  if (kaytetty && Date.now() - kaytetty > SAILYTYS_PAIVIA * 24 * 60 * 60 * 1000) {
-    Object.keys(localStorage).filter(k => k.startsWith('katko-')).forEach(k => localStorage.removeItem(k));
-  }
-} catch (e) {}
-
 // Linkki: #piste-avain-lukukerta. Lukukerran lisää NFC-tagi.
-let [, piste, avain, laskuri] = location.hash.match(/^#(\d+)-([^-]+)(?:-([0-9A-F]{6}))?$/i) || [];
-if (!piste && /^#\d+$/.test(location.hash)) {
-  // Lyhyt osoite (#1): avain ja lukukerta löytyvät vain tagin lukeneesta puhelimesta.
-  piste = location.hash.slice(1);
-  try { [avain, laskuri] = JSON.parse(localStorage.getItem('katko-piste-' + piste)) || []; } catch (e) {}
-}
-
-// Poistaa avaimen ja lukukerran osoiteriviltä ja selaimen historiasta.
-function piilotaLinkki() {
-  try {
-    localStorage.setItem('katko-piste-' + piste, JSON.stringify([avain, laskuri]));
-    history.replaceState(null, '', '#' + piste);
-  } catch (e) {} // jos tallennus ei onnistu, linkki jätetään ennalleen
-}
+const [, piste, avain, laskuri] = location.hash.match(/^#([123])-([^-]+)(?:-([0-9A-F]{6}))?$/i) || [];
 
 function nayta(teksti, virhe) {
   $('viesti').textContent = teksti;
   $('viesti').className = virhe ? 'virhe' : '';
 }
 
-let muisti;
-function laitetunnus() {
-  try { muisti = localStorage.getItem('katko-laite') || muisti; } catch (e) {}
-  if (!muisti) {
-    muisti = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-  }
-  try {
-    localStorage.setItem('katko-laite', muisti);
-    localStorage.setItem('katko-kaytetty', Date.now());
-  } catch (e) {}
-  return muisti;
-}
-
-async function kysy(lisa) {
-  try {
-    // Ei omia otsakkeita: näin selain ei tee CORS-esikyselyä, jota Apps Script ei tue.
-    const r = await fetch(PALVELIN, {
-      method: 'POST',
-      body: JSON.stringify({ piste, avain, laskuri: (laskuri || '').toUpperCase(), laite: laitetunnus(), ...lisa })
-    });
-    return await r.json();
-  } catch (err) {
-    return { ok: false, virhe: 'yhteys' };
-  }
-}
-
-// Sitoo lukukerran tähän puhelimeen heti sivun auetessa.
-async function tarkistaTagi() {
-  $('uudelleen').hidden = true;
-  nayta('Tarkistetaan tagia… / Checking the tag…');
-  const v = await kysy({ vainLuenta: true });
-  if (!v.ok) {
-    $('uudelleen').hidden = v.virhe !== 'yhteys' && v.virhe !== 'palvelin';
-    return nayta(VIRHEET[v.virhe] || VIRHEET.palvelin, true);
-  }
-  piilotaLinkki();
-  nayta('');
-  $('kentta').hidden = piste === '1';
-  $('syote').required = piste !== '1';
-  $('lomake').hidden = false;
-}
-$('uudelleen').addEventListener('click', tarkistaTagi);
-
-if (piste) {
-  $('otsikko').textContent = 'Piste ' + piste + ' / Stage ' + piste;
-  if (laskuri) tarkistaTagi(); else nayta(VIRHEET.lue, true);
-} else {
+if (!piste) {
   nayta(VIRHEET.tagi, true);
+} else {
+  $('otsikko').textContent = NIMET[piste];
+  if (!laskuri || /^0+$/.test(laskuri)) {
+    nayta(VIRHEET.lue, true);
+  } else {
+    $('aloitus').hidden = piste !== '1';
+    $('kentta').hidden = piste === '1';
+    $('syote').required = piste !== '1';
+    $('lomake').hidden = false;
+  }
 }
 addEventListener('hashchange', () => location.reload());
 
@@ -160,9 +93,21 @@ $('lomake').addEventListener('submit', async e => {
   e.preventDefault();
   $('nappi').disabled = true;
   nayta('Haetaan… / Loading…');
-  const v = await kysy({ salasana: $('syote').value });
+  let v;
+  try {
+    // Ei omia otsakkeita (Apps Script ei tue CORS-esikyselyä) eikä evästeitä.
+    const r = await fetch(PALVELIN, {
+      method: 'POST',
+      credentials: 'omit',
+      body: JSON.stringify({ piste, avain, laskuri, salasana: $('syote').value })
+    });
+    v = await r.json();
+  } catch (err) {
+    v = { ok: false, virhe: 'yhteys' };
+  }
   $('nappi').disabled = false;
   if (!v.ok) return nayta(VIRHEET[v.virhe] || VIRHEET.palvelin, true);
+
   nayta('');
   $('lomake').hidden = true;
   $('osat').replaceChildren(...v.osat.flatMap(osa => ['otsikko', 'teksti'].map(k => {
@@ -172,10 +117,8 @@ $('lomake').addEventListener('submit', async e => {
     return p;
   })));
   $('salasana').textContent = v.salasana || '';
+  $('voimassa').textContent = new Date(v.vanhenee).toLocaleString('fi-FI', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   $('salasanaosa').hidden = !v.salasana;
-  $('todistus').textContent = v.todistus || '';
-  $('todistusosa').hidden = !v.todistus;
-  $('eitodistusta').hidden = v.todistus !== '';
   $('tulos').hidden = false;
 });
 </script>
