@@ -14,13 +14,13 @@
   h1 { font-size:1.7rem; margin:0 0 1rem; }
   label, .otsikko { display:block; margin:1.5rem 0 .4rem; font-weight:600; }
   input, button { width:100%; min-height:3.4rem; font:inherit; border-radius:.5rem; }
-  input, #salasana { font-family:ui-monospace, Menlo, Consolas, monospace; }
+  input, #salasana, #todistus { font-family:ui-monospace, Menlo, Consolas, monospace; }
   input { padding:0 1rem; font-size:1.5rem; letter-spacing:.12em; border:2px solid var(--reuna); background:transparent; color:inherit; }
   button { margin-top:1rem; border:0; background:var(--vihrea); color:var(--napinteksti); font-weight:700; cursor:pointer; }
   button:disabled { opacity:.6; }
   :focus-visible { outline:3px solid var(--vihrea); outline-offset:3px; }
   .arvo { font-size:1.55rem; font-weight:700; margin:0; overflow-wrap:anywhere; white-space:pre-line; user-select:all; }
-  #salasana { letter-spacing:.12em; }
+  #salasana, #todistus { letter-spacing:.12em; }
   #viesti { min-height:1.5em; }
   .virhe { color:var(--virhe); font-weight:600; }
   [hidden] { display:none !important; }
@@ -46,6 +46,12 @@
       <p class="arvo" id="salasana"></p>
       <p>Salasana on henkilökohtainen. Käytä samaa puhelinta ja selainta koko kätkön ajan. / This password is personal. Use the same phone and browser for the whole cache.</p>
     </div>
+    <div id="todistusosa" hidden>
+      <p class="otsikko">Henkilökohtainen todistuskoodisi / Your personal proof code</p>
+      <p class="arvo" id="todistus"></p>
+      <p>Koodi todistaa, että tämä puhelin on lukenut kaikki tagit. Älä julkaise sitä löytölokissa. / The code proves that this phone has scanned every tag. Do not publish it in your log.</p>
+    </div>
+    <p id="eitodistusta" hidden>Todistuskoodia ei annettu, koska kaikkia tageja ei ole luettu tällä puhelimella ja selaimella. / No proof code, because not all tags were scanned with this phone and browser.</p>
     <p>Ota kuvakaappaus tai kirjoita kaikki tiedot muistiin. Tarvitset niitä myös bonuskätköllä.<br>
        Take a screenshot or write everything down. You will also need it for the bonus cache.</p>
   </section>
@@ -150,6 +156,9 @@ $('lomake').addEventListener('submit', async e => {
   })));
   $('salasana').textContent = v.salasana || '';
   $('salasanaosa').hidden = !v.salasana;
+  $('todistus').textContent = v.todistus || '';
+  $('todistusosa').hidden = !v.todistus;
+  $('eitodistusta').hidden = v.todistus !== '';
   $('tulos').hidden = false;
 });
 </script>
