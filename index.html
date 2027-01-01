@@ -26,7 +26,8 @@
   #kopioi, #liita { width:auto; min-height:3rem; margin:0; padding:0 1rem; font-size:1rem; }
   .luvut { display:grid; grid-template-columns:repeat(3, 1fr); gap:.75rem; }
   .luvut label { margin:0; }
-  .luvut input { padding:0 .5rem; text-align:center; }
+  .luvut input { padding:0 .5rem; text-align:center; letter-spacing:0; caret-color:var(--vihrea); }
+  .luvut input:focus-visible { outline-offset:-1px; }
   .oikein { color:var(--vihrea); font-weight:700; }
   .virhe { color:var(--virhe); font-weight:600; }
   [hidden] { display:none !important; }
@@ -56,12 +57,12 @@
       <p>Syötä edellisiltä pisteiltä keräämäsi luvut, tai laske itse yllä olevalla kaavalla.<br>
         Enter the numbers you collected at the previous stages, or use the formula above to calculate by hand.</p>
       <div class="luvut">
-        <label>A<input name="A" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required></label>
-        <label>B<input name="B" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required></label>
-        <label>C<input name="C" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required></label>
-        <label>D<input name="D" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required></label>
-        <label>E<input name="E" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required></label>
-        <label>F<input name="F" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" autocomplete="off" required></label>
+        <label>A<input name="A" inputmode="numeric" pattern="[0-9]" autocomplete="off" required></label>
+        <label>B<input name="B" inputmode="numeric" pattern="[0-9]" autocomplete="off" required></label>
+        <label>C<input name="C" inputmode="numeric" pattern="[0-9]" autocomplete="off" required></label>
+        <label>D<input name="D" inputmode="numeric" pattern="[0-9]" autocomplete="off" required></label>
+        <label>E<input name="E" inputmode="numeric" pattern="[0-9]" autocomplete="off" required></label>
+        <label>F<input name="F" inputmode="numeric" pattern="[0-9]" autocomplete="off" required></label>
       </div>
       <button id="laske">Laske / Calculate</button>
       <p id="vastaus" role="status"></p>
@@ -138,12 +139,32 @@ function naytaVastaus(teksti, luokka, koordinaatit) {
   $('vastaus').textContent = teksti;
   $('vastaus').className = luokka || '';
   $('laskettu').textContent = koordinaatit || '';
+  if (koordinaatit) $('laskettu').scrollIntoView({ block: 'center' });
 }
 
-// Muutettu luku poistaa edellisen vastauksen, jottei se jää näkyviin väärille luvuille.
-$('laskin').addEventListener('input', () => naytaVastaus(''));
+const kentat = [...$('laskin').querySelectorAll('input')];
+// Täytetty kenttä valitaan kokonaan, jolloin uusi numero korvaa vanhan.
+$('laskin').addEventListener('focusin', e => { if (e.target.matches('input')) e.target.select(); });
+$('laskin').addEventListener('input', e => {
+  // Muutettu luku poistaa edellisen vastauksen, jottei se jää näkyviin väärille luvuille.
+  naytaVastaus('');
+  const kentta = e.target;
+  const numerot = (/\d/.test(e.data || '') ? e.data : kentta.value).replace(/\D/g, '');
+  kentta.value = numerot.slice(-1);
+  if (!kentta.value) return;
+
+  const viimeinen = kentta === kentat[kentat.length - 1];
+  const tyhja = kentat.find(k => !k.value);
+  const seuraava = kentat[kentat.indexOf(kentta) + 1];
+  if (viimeinen && !tyhja) $('laskin').requestSubmit();
+  else if (viimeinen) tyhja.focus();
+  // Korjattaessa seuraava kenttä on jo täynnä: kursori jää paikalleen ja käyttäjä painaa Laske.
+  else if (!seuraava.value) seuraava.focus();
+});
 $('laskin').addEventListener('submit', async e => {
   e.preventDefault();
+  if ($('laske').disabled) return;
+  document.activeElement.blur(); // piilottaa näppäimistön, jotta vastaus näkyy
   const luvut = Object.fromEntries(new FormData($('laskin')));
   $('laske').disabled = true;
   naytaVastaus('Lasketaan… / Calculating…');
@@ -204,6 +225,7 @@ $('lomake').addEventListener('submit', async e => {
   $('salasanaosa').hidden = !v.salasana;
   $('laskin').hidden = piste !== '3';
   $('tulos').hidden = false;
+  if (piste === '3') kentat[0].focus();
 });
 </script>
 </body>
